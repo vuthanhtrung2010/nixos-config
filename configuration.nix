@@ -244,7 +244,6 @@ in {
     vlc
     loupe
     nodejs_22
-    codex
     valkey
     ncdu
     croc
@@ -266,6 +265,7 @@ in {
     thorium-avx512
     voxtype-vulkan
     vulkan-tools
+    rustup
   ];
 
   # Valkey
