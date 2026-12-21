@@ -1,33 +1,33 @@
 {
-  "version": "158.0.8127.41",
-  "tag": "M158.0.8127.41",
+  "version": "159.0.8154.74",
+  "tag": "M159.0.8154.74",
   "variants": {
     "x86_64-linux": {
       "avx": {
-        "url": "https://github.com/gz83/thorium/releases/download/M158.0.8127.41/Thorium_Browser_158.0.8127.41_AVX.AppImage",
-        "hash": "sha256-XET+oBt1BGJR0xNxaN1Z+zia+3Tr8US3LdmUuFiXIQc="
+        "url": "https://github.com/gz83/thorium/releases/download/M159.0.8154.74/Thorium_Browser_159.0.8154.74_AVX.AppImage",
+        "hash": "sha256-2uyPBT8R2oyyw1f3uLuG7Qzopz/aDYO6Szyaihhdddo="
       },
       "avx2": {
-        "url": "https://github.com/gz83/thorium/releases/download/M158.0.8127.41/Thorium_Browser_158.0.8127.41_AVX2.AppImage",
-        "hash": "sha256-Nw0+VAVpwKPvZ6Popm8/GgYl93WCwu+yWqUYDGYThhU="
+        "url": "https://github.com/gz83/thorium/releases/download/M159.0.8154.74/Thorium_Browser_159.0.8154.74_AVX2.AppImage",
+        "hash": "sha256-yDivm1UnrLLbK0gqgUWEEXybErGXssvPagrDszyyIYI="
       },
       "avx512": {
-        "url": "https://github.com/gz83/thorium/releases/download/M158.0.8127.41/Thorium_Browser_158.0.8127.41_AVX512.AppImage",
-        "hash": "sha256-Y7ySqItkKF/Ulv1bM4fWDJldnxn6AvEbsNn+ekI9Zws="
+        "url": "https://github.com/gz83/thorium/releases/download/M159.0.8154.74/Thorium_Browser_159.0.8154.74_AVX512.AppImage",
+        "hash": "sha256-ri0oos6jg/542kBqyM0z0003JpzUbo9WXEHvfIh2T6s="
       },
       "sse3": {
-        "url": "https://github.com/gz83/thorium/releases/download/M158.0.8127.41/Thorium_Browser_158.0.8127.41_SSE3.AppImage",
-        "hash": "sha256-jM7swV0S7EVLz4sPHVyZ/eY4hMYXjTGXnCitbMRLrQo="
+        "url": "https://github.com/gz83/thorium/releases/download/M159.0.8154.74/Thorium_Browser_159.0.8154.74_SSE3.AppImage",
+        "hash": "sha256-YYprTO/YBAZZHNd641tmAnWrSNpQvhMCDDeUzzejF0I="
       },
       "sse4": {
-        "url": "https://github.com/gz83/thorium/releases/download/M158.0.8127.41/Thorium_Browser_158.0.8127.41_SSE4.AppImage",
-        "hash": "sha256-kzNQp49jmV2SCExo9+w+D6gKRxTBSFMk2zFmZlT4+7A="
+        "url": "https://github.com/gz83/thorium/releases/download/M159.0.8154.74/Thorium_Browser_159.0.8154.74_SSE4.AppImage",
+        "hash": "sha256-FY1swE/6iDbTe4AXEvOM4U8hMdVano+DQTdypfD6uOc="
       }
     },
     "aarch64-linux": {
       "arm64": {
-        "url": "https://github.com/gz83/thorium/releases/download/M158.0.8127.41/Thorium_Browser_158.0.8127.41_arm64.AppImage",
-        "hash": "sha256-yazlkMv8ubJj14OFGtkWGnA7jlPhx5uMWCFtMwWL0LU="
+        "url": "https://github.com/gz83/thorium/releases/download/M159.0.8154.74/Thorium_Browser_159.0.8154.74_arm64.AppImage",
+        "hash": "sha256-27yHmAxqQxHX2zVgtfBJ6ooHUiwFUxO6IWvkxVMkPEA="
       }
     }
   }
