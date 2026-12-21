@@ -20,53 +20,88 @@ permissions:
   contents: write
   pull-requests: write
 
+concurrency:
+  group: update-thorium
+  cancel-in-progress: false
+
 jobs:
   check-and-update:
     runs-on: ubuntu-latest
+    env:
+      PYTHONUNBUFFERED: '1'
+      BASE_BRANCH: master
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
+      - name: Log run context
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_FORCE: ${{ inputs.force }}
+        run: |
+          set -euo pipefail
+          echo "::group::Workflow context"
+          echo "Event: ${{ github.event_name }}"
+          echo "Ref: ${{ github.ref }} (${{ github.sha }})"
+          echo "Base branch: ${BASE_BRANCH}"
+          echo "Input tag: ${INPUT_TAG:-<none>}"
+          echo "Input force: ${INPUT_FORCE:-false}"
+          echo "Current hashes.json:"
+          jq '{tag, version, variants: (.variants | map_values(keys))}' packages/thorium/hashes.json
+          echo "::endgroup::"
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
-      - name: Install Nix
-        uses: DeterminateSystems/nix-installer-action@v16
-
       - name: Run updater script
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_FORCE: ${{ inputs.force }}
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
-          ARGS=""
-          if [ "${{ inputs.force }}" = "true" ]; then
-            ARGS="$ARGS --force"
+          set -euo pipefail
+          ARGS=()
+          if [ "${INPUT_FORCE:-false}" = "true" ]; then
+            ARGS+=(--force)
           fi
-          if [ -n "${{ inputs.tag }}" ]; then
-            ARGS="$ARGS --tag ${{ inputs.tag }}"
+          if [ -n "${INPUT_TAG:-}" ]; then
+            ARGS+=(--tag "$INPUT_TAG")
           fi
-          python3 packages/thorium/update.py $ARGS
+          echo "Running: python3 packages/thorium/update.py ${ARGS[*]}"
+          python3 packages/thorium/update.py "${ARGS[@]}"
 
       - name: Check for updates
         id: check_diff
         run: |
+          set -euo pipefail
           if git diff --quiet packages/thorium/hashes.json; then
-            echo "changed=false" >> $GITHUB_OUTPUT
-            echo "No update needed."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "No changes to packages/thorium/hashes.json."
           else
-            echo "changed=true" >> $GITHUB_OUTPUT
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            PREV_TAG=$(git show HEAD:packages/thorium/hashes.json | jq -r '.tag // "unknown"')
             VERSION=$(jq -r '.version' packages/thorium/hashes.json)
             TAG=$(jq -r '.tag' packages/thorium/hashes.json)
-            echo "version=$VERSION" >> $GITHUB_OUTPUT
-            echo "tag=$TAG" >> $GITHUB_OUTPUT
+            echo "prev_tag=$PREV_TAG" >> "$GITHUB_OUTPUT"
+            echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+            echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+            echo "::group::hashes.json diff ($PREV_TAG -> $TAG)"
+            git diff packages/thorium/hashes.json
+            echo "::endgroup::"
           fi
+
+      - name: Install Nix
+        if: steps.check_diff.outputs.changed == 'true'
+        uses: DeterminateSystems/nix-installer-action@v16
 
       - name: Verify derivation dry-run
         if: steps.check_diff.outputs.changed == 'true'
         run: |
+          set -euo pipefail
           nix build .#thorium --dry-run
 
       - name: Commit and push branch
@@ -74,26 +109,111 @@ jobs:
         env:
           VERSION: ${{ steps.check_diff.outputs.version }}
         run: |
+          set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           BRANCH_NAME="update/thorium-${VERSION}"
+          echo "Preparing branch: $BRANCH_NAME"
           git checkout -b "$BRANCH_NAME"
           git add packages/thorium/hashes.json
           git commit -m "feat(thorium): update to ${VERSION}"
           git push origin "$BRANCH_NAME" --force
+          echo "Pushed $BRANCH_NAME ($(git rev-parse --short HEAD))"
 
-      - name: Create Pull Request and Enable Auto-Merge
+      - name: Create or update Pull Request and merge
+        id: pr
         if: steps.check_diff.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.check_diff.outputs.version }}
           TAG: ${{ steps.check_diff.outputs.tag }}
+          PREV_TAG: ${{ steps.check_diff.outputs.prev_tag }}
         run: |
+          set -euo pipefail
           BRANCH_NAME="update/thorium-${VERSION}"
-          PR_URL=$(gh pr create \
-            --title "feat(thorium): update to ${VERSION}" \
-            --body "Automated update of Thorium Browser to [${TAG}](https://github.com/gz83/thorium/releases/tag/${TAG})." \
-            --base master \
-            --head "$BRANCH_NAME")
-          echo "Created PR: $PR_URL"
-          gh pr merge "$PR_URL" --auto --merge
+
+          # Reuse an existing open PR instead of failing with "already exists"
+          EXISTING_PR=$(gh pr list \
+            --base "$BASE_BRANCH" \
+            --head "$BRANCH_NAME" \
+            --state open \
+            --json url \
+            --jq '.[0].url // empty')
+
+          if [ -n "$EXISTING_PR" ]; then
+            PR_URL="$EXISTING_PR"
+            PR_ACTION="reused"
+            echo "Found existing open PR: $PR_URL"
+          else
+            PR_URL=$(gh pr create \
+              --title "feat(thorium): update to ${VERSION}" \
+              --body "Automated update of Thorium Browser from \`${PREV_TAG}\` to [${TAG}](https://github.com/gz83/thorium/releases/tag/${TAG})." \
+              --base "$BASE_BRANCH" \
+              --head "$BRANCH_NAME")
+            PR_ACTION="created"
+            echo "Created PR: $PR_URL"
+          fi
+
+          echo "url=$PR_URL" >> "$GITHUB_OUTPUT"
+          echo "action=$PR_ACTION" >> "$GITHUB_OUTPUT"
+
+          PR_INFO=$(gh pr view "$PR_URL" --json state,mergeable,mergeStateStatus,autoMergeRequest)
+          echo "PR state: $PR_INFO"
+          STATE=$(echo "$PR_INFO" | jq -r '.state')
+          MERGE_STATUS=$(echo "$PR_INFO" | jq -r '.mergeStateStatus')
+
+          if [ "$STATE" = "MERGED" ]; then
+            echo "PR is already merged."
+            echo "merge_result=already_merged" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Only use --auto when GitHub requires waiting for checks/branch protection.
+          # When status is CLEAN, enablePullRequestAutoMerge fails with:
+          # "Pull request is in clean status".
+          if [ "$MERGE_STATUS" = "CLEAN" ] || [ "$MERGE_STATUS" = "HAS_HOOKS" ]; then
+            echo "PR mergeStateStatus is ${MERGE_STATUS}; merging directly."
+            gh pr merge "$PR_URL" --merge --delete-branch
+            echo "merge_result=merged" >> "$GITHUB_OUTPUT"
+          else
+            echo "PR mergeStateStatus is ${MERGE_STATUS}; attempting auto-merge."
+            AUTO_OUT=""
+            if AUTO_OUT=$(gh pr merge "$PR_URL" --auto --merge --delete-branch 2>&1); then
+              echo "$AUTO_OUT"
+              echo "merge_result=auto_merge_enabled" >> "$GITHUB_OUTPUT"
+            elif echo "$AUTO_OUT" | grep -qi "clean status"; then
+              echo "Auto-merge rejected because PR became clean; merging directly."
+              gh pr merge "$PR_URL" --merge --delete-branch
+              echo "merge_result=merged" >> "$GITHUB_OUTPUT"
+            else
+              echo "$AUTO_OUT" >&2
+              echo "::error title=PR merge failed (status=${MERGE_STATUS})::${AUTO_OUT}"
+              echo "merge_result=failed" >> "$GITHUB_OUTPUT"
+              exit 1
+            fi
+          fi
+
+      - name: Write job summary
+        if: always()
+        env:
+          CHANGED: ${{ steps.check_diff.outputs.changed }}
+          PREV_TAG: ${{ steps.check_diff.outputs.prev_tag }}
+          TAG: ${{ steps.check_diff.outputs.tag }}
+          VERSION: ${{ steps.check_diff.outputs.version }}
+          PR_URL: ${{ steps.pr.outputs.url }}
+          PR_ACTION: ${{ steps.pr.outputs.action }}
+          MERGE_RESULT: ${{ steps.pr.outputs.merge_result }}
+        run: |
+          {
+            echo "### Update Thorium Browser Summary"
+            echo ""
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| Job status | \`${{ job.status }}\` |"
+            echo "| Changed | \`${CHANGED:-unknown}\` |"
+            if [ "${CHANGED:-}" = "true" ]; then
+              echo "| Transition | \`${PREV_TAG:-unknown}\` -> \`${TAG:-unknown}\` (\`${VERSION:-unknown}\`) |"
+              echo "| PR | ${PR_URL:-<none>} (\`${PR_ACTION:-<none>}\`) |"
+              echo "| Merge result | \`${MERGE_RESULT:-<none>}\` |"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
